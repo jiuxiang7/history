@@ -378,11 +378,17 @@ function renderSvg() {
       const selected = state.selectedId === person.id;
       const aliases = Array.isArray(person.aliases) ? person.aliases.filter(Boolean) : [];
       const alias = aliases[0] || '';
+      const childIds = (state.index?.childUnionsOf.get(person.id) || []).flatMap(
+        (union) => union.children
+      );
+      // 只有「子女全被收起」的卡片才挂展开胶囊；部分收起时连线还在，胶囊会压线
+      const folded = childIds.length > 0 && childIds.every((id) => state.hidden.has(id));
       const classes = [
         'node',
         `node-${person.importance || 'normal'}`,
         key ? 'node-key' : '',
         indexed ? 'node-indexed' : '',
+        folded ? 'node-folded' : '',
         honor ? `node-honor-${honor}` : '',
         selected ? 'selected' : '',
       ]
@@ -399,6 +405,15 @@ function renderSvg() {
           width="94" height="94" preserveAspectRatio="xMidYMid meet"></image>
         <text class="node-name" x="0" y="134">${escapeHtml(truncate(person.name, 6))}</text>
         <text class="node-alias" x="0" y="157">${escapeHtml(truncate(alias, 7))}</text>
+        ${
+          folded
+            ? `<g class="node-fold-toggle" data-fold-toggle="${escapeHtml(person.id)}" role="button"
+                 aria-label="${escapeHtml(`${label}，展开后裔`)}">
+                 <rect class="node-fold-pill" x="-32" y="171" width="64" height="23" rx="11.5"></rect>
+                 <path class="node-fold-caret" d="M-5 178 l5 5 5 -5"></path>
+               </g>`
+            : ''
+        }
         ${
           mark
             ? `<g class="node-key-mark key-mark-${honor}" transform="translate(41 6) scale(0.85)">${mark}</g>`
@@ -780,6 +795,20 @@ function collapseDescendants() {
   showToast(`已折叠 ${descendants.size} 位后裔`);
 }
 
+function expandSubtree(id) {
+  if (!state.index?.byId.has(id)) return;
+  const descendants = getDescendants(state.index, id);
+  let count = 0;
+  descendants.forEach((descendant) => {
+    if (state.hidden.delete(descendant)) count += 1;
+  });
+  if (!count) return;
+  rebuild({ fit: false });
+  renderChrome();
+  if (state.selectedId) renderDetail();
+  showToast(`已展开 ${count} 位后裔`);
+}
+
 function expandAll() {
   if (!state.hidden.size) {
     showToast('当前没有折叠的人物。');
@@ -868,6 +897,16 @@ async function activateLineage(id, { personId = '' } = {}) {
   state.keyPeople = entry.keyPeople;
   state.selectedId = null;
   state.hidden.clear();
+  // 谱系里可以指定默认折叠的人：进来先收起这些支系，点“展开全部”再看
+  const folded = Array.isArray(entry.index.lineage?.defaultFolded)
+    ? entry.index.lineage.defaultFolded
+    : [];
+  folded.forEach((id) => {
+    if (!entry.index.byId.has(id)) return;
+    getDescendants(entry.index, id).forEach((descendant) => state.hidden.add(descendant));
+  });
+  // 深链指向被折叠的人时，先展开，免得点进去一张空图
+  if (personId && state.hidden.has(personId)) state.hidden.clear();
   cancelAnimation();
 
   renderChrome();
@@ -1022,6 +1061,12 @@ function setupCanvasEvents() {
   });
 
   els.layerNodes.addEventListener('click', (event) => {
+    const toggle = event.target.closest('.node-fold-toggle');
+    if (toggle) {
+      event.stopPropagation();
+      expandSubtree(toggle.dataset.foldToggle);
+      return;
+    }
     const node = event.target.closest('.node');
     if (!node) return;
     // 人物点击不参与画布拖拽的 click 抑制；拖拽只会命中 stage，不会命中节点。

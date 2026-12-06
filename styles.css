@@ -737,6 +737,42 @@ button:focus-visible,
   pointer-events: none;
 }
 
+/* 有后裔被收起时，卡片下沿挂一枚「展开」小胶囊，点它就地展开这一支 */
+.node-fold-toggle {
+  cursor: pointer;
+}
+
+.node-fold-pill {
+  fill: var(--paper-soft);
+  stroke: var(--line);
+  stroke-width: 1;
+  transition: fill 160ms ease, stroke 160ms ease;
+}
+
+.node-fold-caret {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: stroke 160ms ease;
+}
+
+.node-fold-toggle:hover .node-fold-pill {
+  fill: #f7e7c9;
+  stroke: var(--gold);
+}
+
+.node-fold-toggle:hover .node-fold-caret {
+  stroke: var(--gold-deep);
+}
+
+.node-fold-toggle:focus-visible .node-fold-pill {
+  stroke: var(--cinnabar);
+  stroke-width: 1.6;
+}
+
 .node-key-mark path {
   fill: none;
   stroke-width: 1.45;
